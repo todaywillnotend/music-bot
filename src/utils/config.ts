@@ -6,8 +6,6 @@ dotenv.config();
 export const config: BotConfig = {
   telegramToken: process.env.TELEGRAM_BOT_TOKEN || "",
   vkToken: process.env.VK_TOKEN || "",
-  vkLogin: process.env.VK_LOGIN,
-  vkPassword: process.env.VK_PASSWORD,
 };
 
 export const validateConfig = (): void => {
@@ -15,7 +13,7 @@ export const validateConfig = (): void => {
     throw new Error("TELEGRAM_BOT_TOKEN is required");
   }
 
-  if (!config.vkToken && (!config.vkLogin || !config.vkPassword)) {
-    throw new Error("Either VK_TOKEN or VK_LOGIN and VK_PASSWORD are required");
+  if (!config.vkToken) {
+    throw new Error("VK_TOKEN is required");
   }
 };

@@ -1,16 +1,14 @@
 import { Context } from "telegraf";
 import { InlineKeyboardMarkup } from "telegraf/typings/core/types/typegram";
+import { Objects } from "vk-io";
 import { VKService } from "../../services/vk";
-import { DownloaderService } from "../../services/downloader";
 import { ValidatorService } from "../../services/validator";
-import { AudioTrack } from "../../types";
 import { logger } from "../../utils/logger";
 
 const vkService = new VKService();
-const downloaderService = new DownloaderService();
 
 // Хранилище для результатов поиска (в продакшене лучше использовать Redis)
-const searchResults = new Map<string, AudioTrack[]>();
+const searchResults = new Map<string, Objects.AudioAudio[]>();
 
 export const searchMusicHandler = async (ctx: Context) => {
   if (!ctx.message || !("text" in ctx.message)) {
@@ -142,25 +140,22 @@ export const downloadMusicHandler = async (ctx: Context) => {
     if (!audioUrl) {
       audioUrl = await vkService.getAudioUrl(
         selectedTrack.owner_id,
-        selectedTrack.id.split("_")[1],
+        selectedTrack.id.toString(),
         selectedTrack.access_key
       );
     }
 
-    // Скачиваем файл
-    const filePath = await downloaderService.downloadAudio(
-      audioUrl,
-      selectedTrack.artist,
-      selectedTrack.title
-    );
-
-    // Отправляем файл пользователю
+    // Отправляем музыку напрямую по URL с правильными метаданными
     await ctx.replyWithAudio(
-      { source: filePath },
+      {
+        url: audioUrl,
+        filename: `${selectedTrack.artist} - ${selectedTrack.title}.mp3`,
+      },
       {
         title: selectedTrack.title,
         performer: selectedTrack.artist,
         duration: selectedTrack.duration,
+        caption: `🎵 ${selectedTrack.artist} - ${selectedTrack.title}`,
       }
     );
 
@@ -170,11 +165,8 @@ export const downloadMusicHandler = async (ctx: Context) => {
       downloadingMessage.message_id
     );
 
-    // Очищаем временный файл
-    await downloaderService.cleanupFile(filePath);
-
     logger.info(
-      `Music downloaded successfully for user ${userId}: ${selectedTrack.artist} - ${selectedTrack.title}`
+      `Music sent directly for user ${userId}: ${selectedTrack.artist} - ${selectedTrack.title}`
     );
   } catch (error) {
     logger.error("Error downloading music:", error);

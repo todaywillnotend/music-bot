@@ -1,32 +1,37 @@
-import EasyVK = require("easyvk");
-import { AudioTrack, SearchResult } from "../types";
+import { VK, Objects } from "vk-io";
+import { Agent } from "https";
+import { SearchResult } from "../types";
 import { config } from "../utils/config";
 import { logger } from "../utils/logger";
 
 export class VKService {
-  private vk: any;
+  private vk: VK;
+
+  constructor() {
+    // Создаем кастомный агент с нужным User-Agent
+    const agent = new Agent({
+      keepAlive: true,
+    });
+
+    this.vk = new VK({
+      token: config.vkToken,
+      apiVersion: "5.131", // Более новая версия API
+      agent: agent,
+      apiHeaders: {
+        "User-Agent":
+          "KateMobileAndroid/56 lite-460 (Android 4.4.2; SDK 19; x86; unknown Android SDK built for x86; en)",
+      },
+    });
+  }
 
   async initialize(): Promise<void> {
     try {
-      if (config.vkToken) {
-        this.vk = await EasyVK({
-          token: config.vkToken,
-          userAgent:
-            "KateMobileAndroid/56 lite-460 (Android 4.4.2; SDK 19; x86; unknown Android SDK built for x86; en)",
-          api_v: "5.95", // Используем версию API, которая поддерживает аудио методы
-        });
-      } else if (config.vkLogin && config.vkPassword) {
-        this.vk = await EasyVK({
-          username: config.vkLogin,
-          password: config.vkPassword,
-          userAgent:
-            "KateMobileAndroid/56 lite-460 (Android 4.4.2; SDK 19; x86; unknown Android SDK built for x86; en)",
-          api_v: "5.95",
-        });
-      } else {
-        throw new Error("VK credentials not provided");
+      if (!config.vkToken) {
+        throw new Error("VK token not provided");
       }
 
+      // Проверяем токен
+      await this.vk.api.users.get({});
       logger.info("VK service initialized successfully");
     } catch (error) {
       logger.error("Error initializing VK service:", error);
@@ -42,13 +47,13 @@ export class VKService {
 
       logger.info(`Searching for music: ${query}`);
 
-      let tracks: AudioTrack[] = [];
+      let tracks: Objects.AudioAudio[] = [];
       let totalCount = 0;
 
       // Метод 1: Используем audio.search с правильными параметрами из документации
       try {
         logger.info("Trying audio.search with proper parameters");
-        const response = await this.vk.call("audio.search", {
+        const response = await this.vk.api.call("audio.search", {
           q: query,
           count: count,
           offset: 0,
@@ -78,13 +83,15 @@ export class VKService {
           });
 
           tracks = validTracks.map((item: any) => ({
-            id: `${item.owner_id}_${item.id}`,
+            id: item.id,
             artist: item.artist,
             title: item.title,
             duration: item.duration,
             owner_id: item.owner_id,
             access_key: item.access_key,
             url: item.url,
+            date: item.date || 0,
+            album_id: item.album_id || 0,
           }));
 
           totalCount = response.count;
@@ -102,7 +109,7 @@ export class VKService {
           const [artist] = query.split(" ");
           logger.info(`Trying performer-only search for: ${artist}`);
 
-          const performerResponse = await this.vk.call("audio.search", {
+          const performerResponse = await this.vk.api.call("audio.search", {
             q: artist,
             count: count,
             offset: 0,
@@ -125,13 +132,15 @@ export class VKService {
             });
 
             tracks = validTracks.map((item: any) => ({
-              id: `${item.owner_id}_${item.id}`,
+              id: item.id,
               artist: item.artist,
               title: item.title,
               duration: item.duration,
               owner_id: item.owner_id,
               access_key: item.access_key,
               url: item.url,
+              date: item.date || 0,
+              album_id: item.album_id || 0,
             }));
 
             totalCount = performerResponse.count;
@@ -150,15 +159,18 @@ export class VKService {
       if (tracks.length === 0) {
         try {
           logger.info("Trying to search through playlists");
-          const playlistsResponse = await this.vk.call("audio.getPlaylists", {
-            count: 10,
-            offset: 0,
-          });
+          const playlistsResponse = await this.vk.api.call(
+            "audio.getPlaylists",
+            {
+              count: 10,
+              offset: 0,
+            }
+          );
 
           if (playlistsResponse.items && playlistsResponse.items.length > 0) {
             for (const playlist of playlistsResponse.items) {
               try {
-                const playlistAudios = await this.vk.call(
+                const playlistAudios = await this.vk.api.call(
                   "audio.getPlaylistById",
                   {
                     owner_id: playlist.owner_id,
@@ -188,13 +200,15 @@ export class VKService {
                     tracks = relevantTracks
                       .slice(0, count)
                       .map((item: any) => ({
-                        id: `${item.owner_id}_${item.id}`,
+                        id: item.id,
                         artist: item.artist,
                         title: item.title,
                         duration: item.duration,
                         owner_id: item.owner_id,
                         access_key: item.access_key,
                         url: item.url,
+                        date: item.date || 0,
+                        album_id: item.album_id || 0,
                       }));
 
                     totalCount = tracks.length;
@@ -224,10 +238,13 @@ export class VKService {
       if (tracks.length === 0) {
         try {
           logger.info("Trying audio.getRecommendations as fallback");
-          const recsResponse = await this.vk.call("audio.getRecommendations", {
-            target_audio: query,
-            count: count,
-          });
+          const recsResponse = await this.vk.api.call(
+            "audio.getRecommendations",
+            {
+              target_audio: query,
+              count: count,
+            }
+          );
 
           if (recsResponse.items && recsResponse.items.length > 0) {
             // Фильтруем по релевантности к запросу
@@ -245,13 +262,15 @@ export class VKService {
             });
 
             tracks = relevantTracks.map((item: any) => ({
-              id: `${item.owner_id}_${item.id}`,
+              id: item.id,
               artist: item.artist,
               title: item.title,
               duration: item.duration,
               owner_id: item.owner_id,
               access_key: item.access_key,
               url: item.url,
+              date: item.date || 0,
+              album_id: item.album_id || 0,
             }));
 
             totalCount = tracks.length;
@@ -264,20 +283,23 @@ export class VKService {
         }
       }
 
-      // Метод 4: Пробуем использовать audio.getAudiosByArtist если можем извлечь ID исполнителя
+      // Метод 5: Пробуем использовать audio.getAudiosByArtist если можем извлечь ID исполнителя
       if (tracks.length === 0) {
         try {
           logger.info("Trying to search artists first");
-          const artistsResponse = await this.vk.call("audio.searchArtists", {
-            q: query.split(" ")[0], // Берем первое слово как имя исполнителя
-            count: 5,
-          });
+          const artistsResponse = await this.vk.api.call(
+            "audio.searchArtists",
+            {
+              q: query.split(" ")[0], // Берем первое слово как имя исполнителя
+              count: 5,
+            }
+          );
 
           if (artistsResponse.items && artistsResponse.items.length > 0) {
             const artistId = artistsResponse.items[0].id;
             logger.info(`Found artist ID: ${artistId}, getting audios`);
 
-            const audiosResponse = await this.vk.call(
+            const audiosResponse = await this.vk.api.call(
               "audio.getAudiosByArtist",
               {
                 artist_id: artistId,
@@ -289,13 +311,15 @@ export class VKService {
               tracks = audiosResponse.items
                 .filter((item: any) => item.url && item.url.length > 0)
                 .map((item: any) => ({
-                  id: `${item.owner_id}_${item.id}`,
+                  id: item.id,
                   artist: item.artist,
                   title: item.title,
                   duration: item.duration,
                   owner_id: item.owner_id,
                   access_key: item.access_key,
                   url: item.url,
+                  date: item.date || 0,
+                  album_id: item.album_id || 0,
                 }));
 
               totalCount = tracks.length;
@@ -333,7 +357,10 @@ export class VKService {
       });
 
       if (error instanceof Error) {
-        if (error.message.includes("access_token")) {
+        if (
+          error.message.includes("access_token") ||
+          error.message.includes("Access token")
+        ) {
           throw new Error("Неверный VK токен. Проверьте токен в файле .env");
         }
         if (error.message.includes("Too many requests")) {
@@ -362,7 +389,7 @@ export class VKService {
         : `${ownerId}_${audioId}`;
 
       // Используем метод audio.getById
-      const response = await this.vk.call("audio.getById", {
+      const response = await this.vk.api.call("audio.getById", {
         audios: audioParam,
       });
 

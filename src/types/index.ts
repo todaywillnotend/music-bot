@@ -1,29 +1,12 @@
-export interface AudioTrack {
-  id: string;
-  artist: string;
-  title: string;
-  duration: number;
-  url?: string;
-  owner_id: number;
-  access_key?: string;
-}
-
-export interface VKAudioResponse {
-  response: {
-    count: number;
-    items: AudioTrack[];
-  };
-}
+import { Objects } from "vk-io";
 
 export interface BotConfig {
   telegramToken: string;
   vkToken: string;
-  vkLogin?: string;
-  vkPassword?: string;
 }
 
 export interface SearchResult {
-  tracks: AudioTrack[];
+  tracks: Objects.AudioAudio[];
   query: string;
   total: number;
 }

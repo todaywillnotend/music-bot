@@ -16,16 +16,14 @@ build/
 .env.production.local
 
 # Logs
-*.log
 logs/
-error.log
-combined.log
+*.log
 
 # Downloads folder
 downloads/
 
-# VK session files
-vksession
+# Data and session files
+data/
 *.session
 
 # Test files
